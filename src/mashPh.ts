@@ -334,7 +334,7 @@ export const ACID_DEFINITIONS: Readonly<Record<AcidId, AcidDefinition>> = {
     usuallySolid: false,
     notes: [
       'Flavor-neutral at mash doses, which is why commercial breweries prefer it.',
-      'The second proton starts to matter above pH ~6, and the model accounts for it.',
+      'The second proton starts to matter above pH ~6, and we account for it.',
     ],
   },
   citric: {

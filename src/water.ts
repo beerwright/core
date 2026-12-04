@@ -1095,7 +1095,7 @@ export const SALT_DEFINITIONS: Readonly<Record<SaltId, SaltDefinition>> = {
     isAlkaline: true,
     poorlySoluble: false,
     notes: [
-      'Adds hydroxide, not bicarbonate. The profile reports it as the ' +
+      'Adds hydroxide, not bicarbonate. We report it as the ' +
         'bicarbonate equivalent (2 eq/mol) because that is the alkalinity the ' +
         'mash sees once it meets the wort’s carbonic acid.',
       'Very strong: a gram in 20 L adds 27 ppm Ca and 82 ppm bicarbonate ' +

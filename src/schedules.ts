@@ -342,7 +342,7 @@ export const TECHNIQUE_MASH_SCHEDULES: readonly NamedSchedule<MashStep>[] = [
     id: 'mash-mock-turbid',
     name: 'Mock turbid',
     description:
-      'One hot rest in place of the turbid mash’s five. A quarter of an hour at a temperature too hot for conversion to keep up, so the unconverted starch a turbid mash is after survives without the second kettle. The shortcut American coolship brewers use to feed a Brett beer from a single vessel.',
+      'One hot rest in place of the turbid mash’s five. A quarter of an hour at a temperature too hot for conversion to keep up, so the unconverted starch you want from a turbid mash survives without the second kettle. The shortcut American coolship brewers use to feed a Brett beer from a single vessel.',
     kind: 'technique',
     steps: [
       { name: 'Hot saccharification', type: 'infusion', targetTempC: 74, timeMinutes: 15 },

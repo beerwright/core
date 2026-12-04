@@ -407,8 +407,8 @@ export function nutrientScheduleExplained(input: NutrientScheduleInput): Explana
     notes: [
       `Split into ${TOSNA_ADDITIONS} equal additions: 24, 48 and 72 hours after pitching, and at the 1/3 sugar break of fermentation or day 7, whichever comes first.`,
       'Honey carries about 30 ppm of nitrogen of its own, against the 150–200 ppm the published protocol says a healthy fermentation wants.',
-      'The ÷ 50 is the published divisor, grams of Fermaid-O per US gallon per ppm of nitrogen. TOSNA does not state Fermaid-O’s YAN per gram, so neither does this.',
-      'Organic nitrogen only. Fermaid-K and DAP are a different protocol, and this does not dose them.',
+      'The ÷ 50 is the published divisor, grams of Fermaid-O per US gallon per ppm of nitrogen. TOSNA does not state Fermaid-O’s YAN per gram, so we don’t either.',
+      'Organic nitrogen only. Fermaid-K and DAP are a different protocol, and we don’t dose them here.',
     ],
     family: 'cellar',
     sources: [MOUTELA_TOSNA],

@@ -676,7 +676,7 @@ export function calculateRecipe(
   }
   if (!recipe.yeasts || recipe.yeasts.length === 0) {
     warnings.push(
-      `No yeast selected: final gravity assumes ${yeastAttenuationPercent} % apparent attenuation.`,
+      `No yeast selected, so we assume ${yeastAttenuationPercent} % apparent attenuation for final gravity.`,
     );
   }
 

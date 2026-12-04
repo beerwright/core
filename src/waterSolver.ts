@@ -820,7 +820,7 @@ function refusalNotes(
   }
   if (plan.negativeDose) {
     notes.push(
-      `Solving the balance asked for a negative dose: reaching ` +
+      `Solving the balance gave a negative dose: reaching ` +
         `${formatRatio(rule.sulfateChlorideRatio)} from this water would mean taking an ion ` +
         'out, and salts only add.',
     );
@@ -1111,7 +1111,7 @@ function checkedRule(rule: WaterRule): WaterRule {
   ) {
     throw new RangeError(
       `A sulfate:chloride aim of ${ratio} is outside the ${MIN_SULFATE_CHLORIDE_RATIO} to ` +
-        `${MAX_SULFATE_CHLORIDE_RATIO} the solver fits. Past either bound one ion dominates, and ` +
+        `${MAX_SULFATE_CHLORIDE_RATIO} we fit. Past either bound one ion dominates, and ` +
         'the number no longer describes a balance between two.',
     );
   }
@@ -1378,7 +1378,7 @@ function unmeasuredSourceWarnings(
     .filter((ion) => weights[ion] !== 0)
     .map(
       (ion) =>
-        `${ION_LABELS[ion]} is not in your water report, so the solver worked from 0 ppm. ` +
+        `${ION_LABELS[ion]} is not in your water report, so we worked from 0 ppm. ` +
         'Whatever your water already carries is on top of the dose below.',
     );
 }
@@ -1413,7 +1413,7 @@ function solverWarnings(
       const def = SALT_DEFINITIONS[salt];
       if (def.poorlySoluble) {
         warnings.push(
-          `The solver used ${def.label}, which does not reliably dissolve. Allow it only if you ` +
+          `We used ${def.label}, which does not reliably dissolve. Allow it only if you ` +
             'know your water can carry it.',
         );
       }

@@ -697,7 +697,7 @@ export function starterPlanExplained(
     notes: [
       ...plan.notes,
       'The growth model was measured on stirred starters under foil; every other agitation method is a flat band, not a curve.',
-      'Two steps at most. A third is a laboratory propagation schedule, so the planner refuses and says how many packs would have done instead.',
+      'Two steps at most. A third is a laboratory propagation schedule, so we stop at two and say how many packs would have done instead.',
     ],
     family: 'yeast',
     sources: [TROESTER_YEAST_GROWTH_2012, TROESTER_NHC_2013, WHITE_ZAINASHEFF_2010],

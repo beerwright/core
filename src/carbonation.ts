@@ -536,7 +536,7 @@ export function primingSugarExplained(input: PrimingInput): Explanation {
     notes: [
       `Dosed as ${PRIMING_SUGAR_LABELS[result.sugar].toLowerCase()}, at ${yieldPerGram} g of CO₂ per gram.`,
       `Residual CO₂ is read at the warmest temperature the beer reached at or after the end of fermentation, not the current one.`,
-      'A keg gets the same dose as a bottle. The folk reduction for kegs is not implemented, and the source that states it also disowns it.',
+      'A keg gets the same dose as a bottle. The folk reduction for kegs is not implemented, and the author who gives it also disowns it.',
       ...(result.volumesToAdd === 0
         ? ['The beer already holds the target carbonation, so the dose is zero.']
         : []),

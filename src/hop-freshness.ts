@@ -620,7 +620,7 @@ export function hopFreshnessExplained(alphaAcidPercent: Percent, storage: HopSto
     notes: [
       "Six months is 180 days here, which is the divisor in Garetz's own rate constants.",
       "The storage factor for a professionally nitrogen-flushed pouch is not Garetz's figure, and it is the single biggest lever in the model.",
-      'Alpha acids decay, and so do the oils, on a different curve. This says nothing about aroma, so aging a dry hop with it gives a correct alpha figure that tells you nothing useful.',
+      'Alpha acids decay, and so do the oils, on a different curve. We model only the alpha acids, so if you age a dry hop with this you get a correct alpha figure and learn nothing about its aroma.',
       `Percent lost is a varietal average over crop years and regions, not this bale.`,
     ],
     family: 'freshness',

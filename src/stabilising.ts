@@ -323,7 +323,7 @@ export function sulfiteDoseExplained(input: SulfiteDoseInput): Explanation {
     unit: 'g',
     notes: [
       'Only the molecular SO₂ does the work, and the fraction of free SO₂ that is molecular falls tenfold for every unit of pH.',
-      'The free SO₂ already present is the figure you measured. Nothing here estimates it from an earlier addition, because binding cannot be computed from the dose.',
+      'The free SO₂ already present is the figure you measured. We don’t estimate it from an earlier addition, because binding cannot be computed from the dose.',
       ...(input.ph > CIDER_SULFITE_PH_CEILING
         ? [
             `At pH ${round(input.ph, 2)} sulfite alone is not enough: a cider above ${CIDER_SULFITE_PH_CEILING} should be acidified first.`,
