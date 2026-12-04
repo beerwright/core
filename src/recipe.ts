@@ -55,6 +55,7 @@ import {
   IBU_FORMULA_EXPRESSIONS,
   IBU_FORMULA_NAMES,
   IBU_FORMULA_SOURCES,
+  noChillDescription,
   WHIRLPOOL_SOURCES,
 } from './ibu';
 import { kettleBufferingPerLitreMEqPerPh } from './kettlePh';
@@ -77,6 +78,7 @@ import type {
   Kilograms,
   Litres,
   MashStep,
+  Minutes,
   Percent,
   Plato,
   RecipeInput,
@@ -571,6 +573,7 @@ export function calculateRecipe(
     boilGravity: gravityForBitterness,
     boilTimeMinutes: recipe.boilTimeMinutes,
     options,
+    ...(recipe.noChill === undefined ? {} : { noChill: recipe.noChill }),
   });
 
   // --- Colour --------------------------------------------------------------
@@ -695,6 +698,7 @@ export function calculateRecipe(
       gravityForBitterness,
       ibuVolumeL,
       hopContributions: ibuResult.contributions,
+      noChillEffectiveBoilMinutes: ibuResult.noChillEffectiveBoilMinutes,
       colorVolumeL,
       grainKg,
       netAttenuationPercent: finalGravity.netApparentAttenuationPercent,
@@ -915,6 +919,8 @@ interface ExplanationContext {
   readonly gravityForBitterness: SpecificGravity;
   readonly ibuVolumeL: Litres;
   readonly hopContributions: readonly HopIbuContribution[];
+  /** What the no-chill period was worth, or undefined for a chilled recipe. */
+  readonly noChillEffectiveBoilMinutes: Minutes | undefined;
   readonly colorVolumeL: Litres;
   readonly grainKg: Kilograms;
   readonly netAttenuationPercent: Percent;
@@ -1019,13 +1025,18 @@ function buildExplanations(ctx: ExplanationContext): Record<string, Explanation>
         hopCount: ctx.recipe.hops.length,
       },
       unit: 'IBU',
-      // Whirlpool stands first, in recipe order, then the dry-hop line. Boil
-      // additions don't get a line, because the formula above already covers
-      // their minutes.
+      // Whirlpool stands first, in recipe order, then the no-chill period for a
+      // recipe that has one, then the dry-hop line. Boil additions don't get a
+      // line, because the formula above already covers their minutes. The
+      // no-chill line is said once for the recipe, because the period is the
+      // same for every addition.
       notes: [
         ...ctx.hopContributions.flatMap((hop) =>
           hop.standDescription === null ? [] : [hop.standDescription],
         ),
+        ...(ctx.noChillEffectiveBoilMinutes === undefined
+          ? []
+          : [noChillDescription(ctx.noChillEffectiveBoilMinutes)]),
         'Dry hops contribute 0 IBU.',
       ],
       family: 'bitterness',

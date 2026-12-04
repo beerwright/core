@@ -130,6 +130,35 @@ export const DEFAULT_WHIRLPOOL_TEMP_C = 80;
 export const DEFAULT_WHIRLPOOL_COOLING_RATE_PER_MIN = 0.015;
 
 /**
+ * Default wort temperature when a no-chill vessel is sealed, °C.
+ *
+ * Wort is usually run off or sealed a few degrees below boiling. With
+ * {@link DEFAULT_NO_CHILL_MINUTES_TO_80C} and 20 °C ambient the hot period is
+ * worth about 45 boil-minutes. See that constant for where the cooling figure
+ * comes from.
+ *
+ * @category Hops
+ * @group Constants and defaults
+ */
+export const DEFAULT_NO_CHILL_START_TEMP_C = 95;
+
+/**
+ * Default minutes for sealed no-chill wort to fall to 80 °C.
+ *
+ * John-Paul Hosom logged covered kettles of 15 and 31 L cooling by
+ * themselves and fitted `T = 46.4 + 53.7·e^(−0.0037t)` °C. On that curve wort
+ * takes 100 minutes to fall from 95 °C to 80 °C, and his general cooling
+ * model gives 69; 90 sits between them. No logged curve for a sealed plastic
+ * container was found. It loses no steam and has plastic walls, so it should
+ * cool no faster than a covered steel kettle, and the same figure serves every
+ * vessel. Source: Hosom, mIBU (alchemyoverlord.wordpress.com).
+ *
+ * @category Hops
+ * @group Constants and defaults
+ */
+export const DEFAULT_NO_CHILL_MINUTES_TO_80C = 90;
+
+/**
  * Default target carbonation, volumes of CO₂ (mid-range for most ale styles).
  *
  * @category Recipe

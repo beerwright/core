@@ -333,7 +333,14 @@ export type HopUse =
    * the beer sits on it until the keg is empty and there's no contact time
    * to measure.
    */
-  | 'keg';
+  | 'keg'
+  /**
+   * Added as hot wort is sealed to cool by itself (no-chill brewing). It has
+   * no time or temperature of its own: it sits in the wort for the whole
+   * cooling curve described by {@link NoChillPeriod}. Without a no-chill
+   * period it is counted as a flameout addition with no stand.
+   */
+  | 'no-chill';
 
 /**
  * One hop addition in a recipe.
@@ -357,8 +364,8 @@ export interface HopAddition {
   /**
    * **Minutes**. For `boil` this is boil time remaining; for `whirlpool` it is
    * the stand duration; for `first-wort` it is ignored (the full boil applies);
-   * for `dry-hop` it is ignored (see {@link dryHopDays}); for `keg` there is
-   * no duration to record at all.
+   * for `dry-hop` it is ignored (see {@link dryHopDays}); for `keg` and
+   * `no-chill` there is no duration to record at all.
    */
   readonly timeMinutes: Minutes;
   /** Dry-hop contact time, **days**. Informational — dry hops are always 0 IBU. */
@@ -1095,6 +1102,30 @@ export interface RecipeInput {
    * result just has no water or mash pH figures.
    */
   readonly water?: RecipeWaterInput;
+  /**
+   * The hot period when the wort is not chilled but sealed to cool by itself.
+   * Omitted for a chilled recipe, which leaves every bitterness figure as it
+   * was. Passed on to `calculateIbu`.
+   */
+  readonly noChill?: NoChillPeriod;
+}
+
+/**
+ * The hot period of a no-chill brew: the wort is sealed hot and left to cool
+ * by itself, and every hop in it keeps isomerising while it does.
+ *
+ * Two numbers a brewer can measure describe the cooling curve. The cooling
+ * constant of `T(t) = T_ambient + (T₀ − T_ambient)·e^(−kt)` is solved from
+ * them and from {@link WhirlpoolOptions.ambientTempC}.
+ *
+ * @category Hops
+ * @group Inputs
+ */
+export interface NoChillPeriod {
+  /** Wort temperature when the vessel is sealed, **°C**. */
+  readonly startTempC: Celsius;
+  /** Minutes the sealed wort takes to fall to 80 °C. */
+  readonly minutesTo80C: Minutes;
 }
 
 /**

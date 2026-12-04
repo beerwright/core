@@ -39,6 +39,7 @@ import type {
   IbuFormula,
   Litres,
   Minutes,
+  NoChillPeriod,
   Percent,
   SpecificGravity,
 } from './types';
@@ -337,6 +338,125 @@ function coolsFrom(startTempC: Celsius, endTempC: Celsius, ambientTempC: Celsius
 }
 
 // ---------------------------------------------------------------------------
+// No-chill
+// ---------------------------------------------------------------------------
+
+/**
+ * The temperature the no-chill period's cooling constant is solved against:
+ * the brewer says how many minutes the sealed wort takes to reach it.
+ */
+const NO_CHILL_REFERENCE_TEMP_C = 80;
+
+/**
+ * How close to ambient the wort has to be before the no-chill integral stops,
+ * °C.
+ *
+ * The curve approaches ambient without reaching it, and the isomerisation
+ * rate at room temperature is small but not zero (about 0.02 % of the rate at
+ * boiling at 20 °C), so the integral has no natural end. Stopping within one
+ * degree of ambient takes about 29 hours on the default curve. By then the
+ * wort above ambient has nothing left to give: the rest of the excess over
+ * the ambient rate is under 0.01 boil-minutes, and the room-temperature rate
+ * adds about 0.01 boil-minutes an hour, by which time a brewer has usually
+ * pitched.
+ */
+const NO_CHILL_STOP_ABOVE_AMBIENT_C = 1;
+
+/**
+ * Upper bound on the number of trapezium steps the no-chill integral takes.
+ * A very slow curve integrates over days, and a coarser step there costs no
+ * accuracy worth having, because the temperature changes slowly.
+ */
+const NO_CHILL_MAX_STEPS = 20_000;
+
+/**
+ * Tuning for {@link noChillEffectiveBoilMinutes}: the same three whirlpool
+ * settings a stand uses.
+ *
+ * @category Hops
+ * @group Inputs
+ */
+export interface NoChillModelOptions {
+  /** Ambient temperature the sealed wort cools towards, °C. */
+  readonly ambientTempC: Celsius;
+  /**
+   * Cooling rate constant to fall back on, per minute, when the period's two
+   * numbers do not describe a cooling curve (sealed at or below 80 °C, or a
+   * non-positive time).
+   */
+  readonly coolingRateConstantPerMin: number;
+  /** Smallest integration step, minutes. */
+  readonly integrationStepMinutes: Minutes;
+}
+
+/**
+ * Converts a no-chill period into effective boil-minutes.
+ *
+ * The sealed wort cools along `T(t) = T_ambient + (T₀ − T_ambient)·e^(−kt)`,
+ * the curve {@link standEffectiveBoilMinutes} uses. `k` is solved so the
+ * curve reaches 80 °C after {@link NoChillPeriod.minutesTo80C}:
+ * `k = ln((T₀ − T_a) / (80 − T_a)) / minutesTo80C`. The relative
+ * isomerisation rate is then integrated until the wort is within 1 °C of
+ * ambient (see `NO_CHILL_STOP_ABOVE_AMBIENT_C` for why that is where it stops).
+ *
+ * Sealed at 95 °C, 90 minutes to 80 °C and 20 °C ambient, this comes to about
+ * 45 boil-minutes. No published lab measurement of a no-chill beer's
+ * bitterness was found to check it against. Against the two measured hop
+ * stands that were found, this stand model reads low.
+ *
+ * @category Hops
+ * @group Calculations
+ */
+export function noChillEffectiveBoilMinutes(
+  period: NoChillPeriod,
+  options: NoChillModelOptions,
+): Minutes {
+  const { startTempC, minutesTo80C } = period;
+  const { ambientTempC } = options;
+  if (startTempC - ambientTempC <= NO_CHILL_STOP_ABOVE_AMBIENT_C) return 0;
+  const coolingRateConstantPerMin =
+    minutesTo80C > 0 && coolsFrom(startTempC, NO_CHILL_REFERENCE_TEMP_C, ambientTempC)
+      ? Math.log((startTempC - ambientTempC) / (NO_CHILL_REFERENCE_TEMP_C - ambientTempC)) /
+        minutesTo80C
+      : options.coolingRateConstantPerMin;
+  if (!(coolingRateConstantPerMin > 0)) return 0;
+  const stopMinutes =
+    Math.log((startTempC - ambientTempC) / NO_CHILL_STOP_ABOVE_AMBIENT_C) /
+    coolingRateConstantPerMin;
+  return standEffectiveBoilMinutes({
+    standMinutes: stopMinutes,
+    startTempC,
+    ambientTempC,
+    coolingRateConstantPerMin,
+    integrationStepMinutes: Math.max(
+      options.integrationStepMinutes,
+      stopMinutes / NO_CHILL_MAX_STEPS,
+    ),
+  });
+}
+
+/**
+ * The sentence a no-chill recipe's bitterness working carries, with the
+ * period's worth in whole boil-minutes.
+ *
+ * @category Hops
+ * @internal
+ */
+export function noChillDescription(effectiveMinutes: Minutes): string {
+  return `The wort stayed hot long enough to be worth ${effectiveMinutes.toFixed(0)} minutes of boiling. This is an estimate from a cooling curve.`;
+}
+
+/**
+ * The note on a `no-chill` hop in a recipe that is chilled. The hop is
+ * counted as a flameout addition with no stand.
+ *
+ * @category Hops
+ * @internal
+ */
+export const NO_CHILL_HOP_ON_CHILLED_RECIPE_NOTE =
+  'This recipe is chilled, so this hop is counted as a flameout addition. Change its use, or set the recipe to no-chill.';
+
+// ---------------------------------------------------------------------------
 // Per-addition IBU
 // ---------------------------------------------------------------------------
 
@@ -398,6 +518,12 @@ export interface IbuInput {
   readonly boilTimeMinutes: Minutes;
   /** Calculation options, including the bitterness model. Defaults apply to anything left out. */
   readonly options?: CalculationOptions;
+  /**
+   * The hot period of a no-chill brew, or omitted for chilled wort. When it is
+   * given, every first-wort, boil and whirlpool addition gains the period's
+   * effective boil-minutes, and a `no-chill` addition gets the period alone.
+   */
+  readonly noChill?: NoChillPeriod;
 }
 
 /**
@@ -413,6 +539,11 @@ export interface IbuResult {
   readonly contributions: readonly HopIbuContribution[];
   /** Bitterness model that produced the numbers. */
   readonly formula: IbuFormula;
+  /**
+   * What the no-chill period was worth, effective boil-minutes. Present only
+   * when {@link IbuInput.noChill} was given.
+   */
+  readonly noChillEffectiveBoilMinutes?: Minutes;
 }
 
 /** Whirlpool temperature to use if an addition doesn't give one, °C. */
@@ -428,10 +559,20 @@ const FALLBACK_WHIRLPOOL_TEMP_C = 80;
  * - `whirlpool`: the stand converted to effective boil-minutes by the selected
  *   {@link WhirlpoolModel}, along the curve the addition's start and end
  *   temperatures describe. `none` contributes zero.
+ * - `no-chill`: added as the wort is sealed, so it sees the whole no-chill
+ *   period ({@link IbuInput.noChill}) and nothing else. Without a no-chill
+ *   period it is counted as a flameout addition with no stand: zero
+ *   boil-minutes on the selected curve, with a note saying so. The whirlpool
+ *   model does not apply to it, because the period has its own curve.
  * - `dry-hop`: always 0 IBU. Dry hops add aroma and perceived bitterness, but
  *   no measurable iso-alpha-acid.
  * - `keg`: also 0 IBU, for the same reason. Nothing isomerises in a cold keg,
  *   just as in a fermenter, so the two share a branch.
+ *
+ * With a no-chill period, first-wort, boil and whirlpool additions get its
+ * effective boil-minutes added to their own. This does not depend on
+ * {@link WhirlpoolOptions.includePostBoilIsomerisationForBoilHops}, which still
+ * decides on its own whether boil additions also get the longest stand.
  *
  * @category Hops
  * @group Start here
@@ -440,6 +581,12 @@ export function calculateIbu(input: IbuInput): IbuResult {
   const options = resolveCalculationOptions(input.options);
   const formula = options.ibuFormula;
   const contributions: HopIbuContribution[] = [];
+  // The period is the same for every addition, so it is integrated once here
+  // and not once per hop on every Garetz pass.
+  const noChillMinutes =
+    input.noChill === undefined
+      ? null
+      : noChillEffectiveBoilMinutes(input.noChill, options.whirlpool);
 
   // Garetz's hopping-rate factor depends on the answer, so the whole model is
   // solved by fixed-point iteration; every other model converges immediately.
@@ -449,7 +596,7 @@ export function calculateIbu(input: IbuInput): IbuResult {
     contributions.length = 0;
     let running = 0;
     for (const [index, hop] of input.hops.entries()) {
-      const contribution = contributionFor(index, hop, input, options, totalIbu);
+      const contribution = contributionFor(index, hop, input, options, totalIbu, noChillMinutes);
       contributions.push(contribution);
       running += contribution.ibu;
     }
@@ -460,7 +607,12 @@ export function calculateIbu(input: IbuInput): IbuResult {
     totalIbu = running;
   }
 
-  return { ibu: totalIbu, contributions, formula };
+  return {
+    ibu: totalIbu,
+    contributions,
+    formula,
+    ...(noChillMinutes === null ? {} : { noChillEffectiveBoilMinutes: noChillMinutes }),
+  };
 }
 
 function contributionFor(
@@ -469,6 +621,7 @@ function contributionFor(
   input: IbuInput,
   options: ReturnType<typeof resolveCalculationOptions>,
   currentTotalIbu: Ibu,
+  noChillMinutes: Minutes | null,
 ): HopIbuContribution {
   const notes: string[] = [];
   const formMultiplier = options.hopFormMultipliers[hop.form] ?? 1;
@@ -535,7 +688,15 @@ function contributionFor(
    */
   let describeStand: ((ibu: Ibu) => string) | null = null;
 
-  if (hop.use === 'first-wort') {
+  if (hop.use === 'no-chill') {
+    if (noChillMinutes === null) {
+      effectiveMinutes = 0;
+      notes.push(NO_CHILL_HOP_ON_CHILLED_RECIPE_NOTE);
+    } else {
+      effectiveMinutes = noChillMinutes;
+      notes.push(noChillDescription(noChillMinutes));
+    }
+  } else if (hop.use === 'first-wort') {
     effectiveMinutes = input.boilTimeMinutes;
     useBonus = options.firstWortMultiplier;
     notes.push(
@@ -589,6 +750,14 @@ function contributionFor(
         );
       }
     }
+  }
+
+  // The no-chill period follows the boil and any stand, so every kettle
+  // addition gains it on top of its own minutes. A `no-chill` hop already got
+  // it above, and dry and keg hops returned earlier.
+  if (noChillMinutes !== null && hop.use !== 'no-chill') {
+    effectiveMinutes += noChillMinutes;
+    notes.push(noChillDescription(noChillMinutes));
   }
 
   const utilization =
@@ -791,7 +960,8 @@ export function alphaAcidUnits(hops: readonly HopAddition[], volumeL: Litres): n
   let total = 0;
   for (const hop of hops) {
     // Fermenter and keg additions never go in the kettle, so they don't count
-    // towards the alpha acid that went into the boil.
+    // towards the alpha acid that went into the boil. No-chill hops go into
+    // the hot wort, so they do.
     if (hop.use === 'dry-hop' || hop.use === 'keg') continue;
     total += ((hop.alphaAcidPercent / 100) * hop.amountKg * 1_000_000) / volumeL;
   }

@@ -7,6 +7,7 @@ import {
   fixedTemperatureStandEffectiveBoilMinutes,
   garetzUtilization,
   isomerisationRateConstant,
+  noChillEffectiveBoilMinutes,
   ragerGravityAdjustment,
   ragerUtilization,
   relativeIsomerisationRate,
@@ -674,5 +675,188 @@ describe('whirlpool model "none" under every formula', () => {
     });
     expect(result.ibu).toBe(0);
     expect(result.contributions[0]?.utilizationFraction).toBe(0);
+  });
+});
+
+describe('no-chill', () => {
+  const noChill = { startTempC: 95, minutesTo80C: 90 };
+  const defaults = {
+    ambientTempC: 20,
+    coolingRateConstantPerMin: 0.015,
+    integrationStepMinutes: 0.05,
+  };
+
+  it('makes the default hot period worth about 45 boil-minutes', () => {
+    // Sealed at 95 °C, 90 minutes to 80 °C, 20 °C ambient, integrated until
+    // the wort is within 1 °C of ambient (about 29 hours).
+    expect(noChillEffectiveBoilMinutes(noChill, defaults)).toBeCloseTo(45.3, 1);
+  });
+
+  it('is worth more the hotter the wort is sealed and the slower it cools', () => {
+    const base = noChillEffectiveBoilMinutes(noChill, defaults);
+    expect(noChillEffectiveBoilMinutes({ ...noChill, startTempC: 100 }, defaults)).toBeGreaterThan(
+      base,
+    );
+    expect(
+      noChillEffectiveBoilMinutes({ ...noChill, minutesTo80C: 120 }, defaults),
+    ).toBeGreaterThan(base);
+  });
+
+  it('is worth nothing when the wort is sealed at ambient', () => {
+    expect(noChillEffectiveBoilMinutes({ startTempC: 20, minutesTo80C: 90 }, defaults)).toBe(0);
+  });
+
+  it('falls back to the default cooling constant when the wort is sealed below 80 °C', () => {
+    expect(noChillEffectiveBoilMinutes({ startTempC: 75, minutesTo80C: 90 }, defaults)).toBeCloseTo(
+      noChillEffectiveBoilMinutes(
+        { startTempC: 75, minutesTo80C: 0 },
+        { ...defaults, coolingRateConstantPerMin: 0.015 },
+      ),
+      9,
+    );
+  });
+
+  it('gives a 60-minute boil addition about 8 % more bitterness', () => {
+    const chilled = calculateIbu({ ...baseInput, hops: [boilHop()] });
+    const sealed = calculateIbu({ ...baseInput, hops: [boilHop()], noChill });
+    expect(sealed.ibu / chilled.ibu).toBeCloseTo(1.083, 3);
+    expect(sealed.contributions[0]?.effectiveBoilMinutes).toBeCloseTo(105.3, 1);
+    expect(sealed.noChillEffectiveBoilMinutes).toBeCloseTo(45.3, 1);
+  });
+
+  it('adds the hot period to a first-wort addition', () => {
+    const hop = boilHop({ use: 'first-wort' });
+    const chilled = calculateIbu({ ...baseInput, hops: [hop] });
+    const sealed = calculateIbu({ ...baseInput, hops: [hop], noChill });
+    expect(sealed.ibu).toBeGreaterThan(chilled.ibu);
+    expect(sealed.contributions[0]?.effectiveBoilMinutes).toBeCloseTo(
+      60 + (sealed.noChillEffectiveBoilMinutes ?? 0),
+      9,
+    );
+  });
+
+  it('gives a whirlpool addition its stand and then the hot period', () => {
+    const hop = boilHop({ use: 'whirlpool', timeMinutes: 20, whirlpoolTempC: 80 });
+    const chilled = calculateIbu({ ...baseInput, hops: [hop] }).contributions[0];
+    const sealed = calculateIbu({ ...baseInput, hops: [hop], noChill });
+    expect(sealed.contributions[0]?.effectiveBoilMinutes).toBeCloseTo(
+      (chilled?.effectiveBoilMinutes ?? 0) + (sealed.noChillEffectiveBoilMinutes ?? 0),
+      9,
+    );
+  });
+
+  it('gives a no-chill hop exactly the hot period', () => {
+    const sealed = calculateIbu({
+      ...baseInput,
+      hops: [boilHop({ use: 'no-chill', timeMinutes: 0 })],
+      noChill,
+    });
+    expect(sealed.contributions[0]?.effectiveBoilMinutes).toBe(sealed.noChillEffectiveBoilMinutes);
+    // Against a 60-minute addition of the same hop: about 92 %.
+    const sixty = calculateIbu({ ...baseInput, hops: [boilHop()] }).ibu;
+    expect(sealed.ibu / sixty).toBeCloseTo(0.92, 3);
+  });
+
+  it('counts a no-chill hop as a whirlpool hop would on the same curve', () => {
+    // A whirlpool stand that starts at the sealing temperature, follows the
+    // same cooling constant, and runs as long as the no-chill integral does.
+    const k = Math.log(75 / 60) / 90;
+    const stopMinutes = Math.log(75) / k;
+    const standMinutes = standEffectiveBoilMinutes({
+      standMinutes: stopMinutes,
+      startTempC: 95,
+      ambientTempC: 20,
+      coolingRateConstantPerMin: k,
+      integrationStepMinutes: 0.05,
+    });
+    const whirlpoolEquivalent = calculateIbu({
+      ...baseInput,
+      hops: [boilHop({ use: 'whirlpool', timeMinutes: 0 })],
+      noChill,
+    });
+    const noChillHop = calculateIbu({
+      ...baseInput,
+      hops: [boilHop({ use: 'no-chill', timeMinutes: 0 })],
+      noChill,
+    });
+    expect(noChillHop.contributions[0]?.effectiveBoilMinutes).toBeCloseTo(standMinutes, 2);
+    // A zero-minute whirlpool stand gets nothing of its own and then the period.
+    expect(noChillHop.ibu).toBeCloseTo(whirlpoolEquivalent.ibu, 9);
+  });
+
+  it('says what the hot period was worth on every kettle addition', () => {
+    const sealed = calculateIbu({
+      ...baseInput,
+      hops: [boilHop(), boilHop({ use: 'no-chill' }), boilHop({ use: 'dry-hop' })],
+      noChill,
+    });
+    const sentence =
+      'The wort stayed hot long enough to be worth 45 minutes of boiling. This is an estimate from a cooling curve.';
+    expect(sealed.contributions[0]?.notes).toContain(sentence);
+    expect(sealed.contributions[1]?.notes).toEqual([sentence]);
+    expect(sealed.contributions[2]?.notes).not.toContain(sentence);
+    expect(sealed.contributions[2]?.ibu).toBe(0);
+  });
+
+  it('counts a no-chill hop on a chilled recipe as a zero-minute addition, and says so', () => {
+    for (const ibuFormula of ['tinseth', 'rager', 'garetz'] as const) {
+      const noChillHop = calculateIbu({
+        ...baseInput,
+        hops: [boilHop({ use: 'no-chill', timeMinutes: 0 })],
+        options: { ibuFormula },
+      });
+      const flameout = calculateIbu({
+        ...baseInput,
+        hops: [boilHop({ timeMinutes: 0 })],
+        options: { ibuFormula },
+      });
+      expect(noChillHop.ibu).toBeCloseTo(flameout.ibu, 12);
+      expect(noChillHop.contributions[0]?.effectiveBoilMinutes).toBe(0);
+      expect(noChillHop.contributions[0]?.notes).toEqual([
+        'This recipe is chilled, so this hop is counted as a flameout addition. Change its use, or set the recipe to no-chill.',
+      ]);
+      expect(noChillHop.noChillEffectiveBoilMinutes).toBeUndefined();
+    }
+  });
+
+  it('ignores the stand stored on a no-chill row', () => {
+    const plain = calculateIbu({
+      ...baseInput,
+      hops: [boilHop({ use: 'no-chill', timeMinutes: 0 })],
+      noChill,
+    }).ibu;
+    const withLeftovers = calculateIbu({
+      ...baseInput,
+      hops: [boilHop({ use: 'no-chill', timeMinutes: 30, whirlpoolTempC: 70 })],
+      noChill,
+    }).ibu;
+    expect(withLeftovers).toBe(plain);
+  });
+
+  it('is independent of the boil-hop post-flameout switch', () => {
+    const hops = [boilHop(), boilHop({ use: 'whirlpool', timeMinutes: 20, whirlpoolTempC: 80 })];
+    const off = calculateIbu({ ...baseInput, hops, noChill });
+    const on = calculateIbu({
+      ...baseInput,
+      hops,
+      noChill,
+      options: { whirlpool: { includePostBoilIsomerisationForBoilHops: true } },
+    });
+    const stand = off.contributions[1]?.effectiveBoilMinutes ?? 0;
+    const period = off.noChillEffectiveBoilMinutes ?? 0;
+    expect(off.contributions[0]?.effectiveBoilMinutes).toBeCloseTo(60 + period, 9);
+    // With the switch on, the boil addition also gets the longest stand.
+    expect(on.contributions[0]?.effectiveBoilMinutes).toBeCloseTo(
+      60 + (stand - period) + period,
+      9,
+    );
+  });
+
+  it('keeps a chilled recipe without a period byte-for-byte where it was', () => {
+    const hops = [boilHop(), boilHop({ use: 'whirlpool', timeMinutes: 20, whirlpoolTempC: 80 })];
+    const result = calculateIbu({ ...baseInput, hops });
+    expect(result.ibu).toBe(calculateIbu({ ...baseInput, hops }).ibu);
+    expect('noChillEffectiveBoilMinutes' in result).toBe(false);
+    expect(calculateIbu({ ...baseInput, hops: [boilHop()] }).ibu).toBeCloseTo(32.2929708152, 9);
   });
 });

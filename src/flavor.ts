@@ -417,7 +417,7 @@ export interface FlavorProfile {
 /**
  * How much of a hop's aroma survives, given how it's used.
  *
- * Dry hop and keg keep all of it. Whirlpool depends on temperature: 1 at
+ * Dry hop and keg keep all of it. Whirlpool, and no-chill with it, depends on temperature: 1 at
  * 70 °C or below, falling linearly to 0.4 at 100 °C, because the oils boil off
  * faster the hotter the stand. Boil additions decay with time,
  * `0.8·exp(-t/15)`, so ten minutes keeps about 40 % and sixty keeps under 2 %.
@@ -433,6 +433,9 @@ export function hopUseFactor(
     case 'dry-hop':
     case 'keg':
       return 1;
+    // A no-chill hop is counted as a whirlpool addition for flavor. Its row has
+    // no temperature, so it reads the whirlpool default.
+    case 'no-chill':
     case 'whirlpool': {
       const t = hop.whirlpoolTempC ?? 80;
       return Math.min(1, Math.max(0.4, 1 - ((t - 70) / 30) * 0.6));

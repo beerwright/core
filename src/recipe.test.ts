@@ -521,6 +521,32 @@ describe('pre-boil gravity is a cooled-sample figure', () => {
   });
 });
 
+describe('a no-chill recipe', () => {
+  const chilled = calculateRecipe(REFERENCE_RECIPE_A, REFERENCE_EQUIPMENT);
+  const sealed = calculateRecipe(
+    { ...REFERENCE_RECIPE_A, noChill: { startTempC: 95, minutesTo80C: 90 } },
+    REFERENCE_EQUIPMENT,
+  );
+
+  it('is more bitter than the same recipe chilled', () => {
+    expect(sealed.vitals.ibu).toBeGreaterThan(chilled.vitals.ibu);
+  });
+
+  it('leaves everything but bitterness alone', () => {
+    expect(sealed.vitals.og).toBe(chilled.vitals.og);
+    expect(sealed.vitals.srm).toBe(chilled.vitals.srm);
+    expect(sealed.volumes).toEqual(chilled.volumes);
+  });
+
+  it('says once in the bitterness working what the hot period was worth', () => {
+    const notes = sealed.explain.ibu?.notes ?? [];
+    expect(notes.filter((note) => note.startsWith('The wort stayed hot long enough'))).toEqual([
+      'The wort stayed hot long enough to be worth 45 minutes of boiling. This is an estimate from a cooling curve.',
+    ]);
+    expect(chilled.explain.ibu?.notes?.join(' ')).not.toMatch(/stayed hot/);
+  });
+});
+
 describe('strike water that would have to be hotter than boiling', () => {
   // The mock turbid's first rest. 4.9 kg of grain from 20 °C to 74 °C takes
   // 0.4 × 4.9 × 54 = 105.84 L·°C, and boiling water has 26 °C to give, so the
