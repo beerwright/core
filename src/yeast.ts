@@ -14,7 +14,7 @@ import type { Explanation } from './explain';
 import { explain } from './explain';
 import { MR_MALTY_VIABILITY, TROESTER_YEAST_GROWTH_2012, WHITE_ZAINASHEFF_2010 } from './sources';
 import type { StarterYield } from './starter-growth';
-import { starterDmeGrams, starterGrowth } from './starter-growth';
+import { starterStepGrowth } from './starter-growth';
 import type {
   Days,
   Litres,
@@ -521,7 +521,7 @@ export interface PitchPlanInput {
  *
  * A saved starter is something the brewer has decided about this pitch, like
  * the manufacture date, so this function reports the cells it produces. The
- * steps are grown through {@link starterGrowth}: step one is pitched with that
+ * steps are grown through {@link starterStepGrowth}: step one is pitched with that
  * row's viable pack cells, each later step with all of the previous step's
  * output, and the last step's total replaces the pack count for that row.
  *
@@ -638,8 +638,8 @@ export function pitchPlan(input: PitchPlanInput): PitchPlan {
  * Step one is inoculated with the viable cells the packs supply, and every
  * later step with the previous step's entire output, which is what chilling a
  * flask, decanting the spent wort and pitching the slurry does. Each step's
- * volume is converted to DME at the 10 : 1 convention `starter-growth.ts`
- * documents.
+ * volume is converted to extract at the 10 : 1 convention `starter-growth.ts`
+ * documents, whether the wort is DME or canned.
  *
  * A step of zero or less adds nothing instead of throwing. The model's floor
  * is zero growth, so a nonsense volume returns what went in.
@@ -658,7 +658,7 @@ export function growStarter(
   const steps: StarterYield[] = [];
   let cells = fromPacksBillion;
   for (const volumeL of starter.stepVolumesL) {
-    const step = starterGrowth(cells, starterDmeGrams(Math.max(0, volumeL)), starter.method);
+    const step = starterStepGrowth(cells, volumeL, starter.method, starter.wort ?? 'dme');
     steps.push(step);
     cells = step.finalCellsBillion;
   }

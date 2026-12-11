@@ -462,6 +462,16 @@ describe('pitch rate', () => {
     expect(finding?.shortfallBillion).toBeLessThan(without?.shortfallBillion ?? 0);
   });
 
+  it('judges the pitch at the recipe’s own rate when it sets one', () => {
+    // A one-litre starter is short of a lager's 1.5 but clears a recipe that
+    // asks for 0.5: the brewer sized it at that rate and the check agrees.
+    const atLowRate: RecipeInput = { ...withStarter([1]), pitchRate: 0.5 };
+    expect(find(checks({ recipe: atLowRate, now: NOW }).findings, 'pitch-short')).toBeUndefined();
+    const atHighRate: RecipeInput = { ...underPitchedLager, pitchRate: 2 };
+    const finding = find(checks({ recipe: atHighRate, now: NOW }).findings, 'pitch-short');
+    expect(finding?.targetPitchRate).toBeCloseTo(2, 6);
+  });
+
   it('does not offer a starter to a pitch that already has one', () => {
     // A brewer who already has a starter needs a bigger one or another pack,
     // not a suggestion to make a starter.

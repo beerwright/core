@@ -701,7 +701,13 @@ function pitchFinding(input: RecipeCheckInput): RecipeCheck | null {
     };
   }
 
-  const plan = pitchPlan({ yeasts, volumeL, og, pitchDate: now });
+  const plan = pitchPlan({
+    yeasts,
+    volumeL,
+    og,
+    pitchDate: now,
+    ...(recipe.pitchRate !== undefined && { pitchRate: recipe.pitchRate }),
+  });
   if (plan.targetPitchRate <= 0) return null;
   const ratio = plan.achievedPitchRate / plan.targetPitchRate;
   if (ratio >= PITCH_ADEQUATE_FRACTION) return null;

@@ -60,14 +60,16 @@ import { explain } from './explain';
 import { TROESTER_NHC_2013, TROESTER_YEAST_GROWTH_2012, WHITE_ZAINASHEFF_2010 } from './sources';
 import type { StarterYield } from './starter-growth';
 import {
+  CANNED_STARTER_LITRES_PER_CAN,
   MAX_GROWTH_PER_GRAM,
   STARTER_DME_GRAMS_PER_LITRE,
   STARTER_GRAVITY,
   starterDmeGrams,
   starterGrowth,
+  starterStepGrowth,
   UNSTIRRED_GROWTH_PER_GRAM,
 } from './starter-growth';
-import type { Litres, SpecificGravity, StarterMethod, YeastForm } from './types';
+import type { Litres, SpecificGravity, StarterMethod, StarterWort, YeastForm } from './types';
 import { cellsNeeded, packRetentionPer30Days, viabilityFromManufactureDate } from './yeast';
 
 /**
@@ -76,6 +78,10 @@ import { cellsNeeded, packRetentionPer30Days, viabilityFromManufactureDate } fro
  * `starter-growth.ts`.
  */
 export {
+  CANNED_STARTER_CAN_L,
+  CANNED_STARTER_LITRES_PER_CAN,
+  CANNED_STARTER_WATER_PER_CAN_L,
+  cannedStarterCans,
   GROWTH_CEASES_INOCULATION_RATE,
   GROWTH_DECLINE_INTERCEPT,
   GROWTH_DECLINE_SLOPE,
@@ -87,6 +93,7 @@ export {
   starterDmeGrams,
   starterGrowth,
   starterGrowthRate,
+  starterStepGrowth,
   starterVolumeL,
   UNSTIRRED_GROWTH_PER_GRAM,
 } from './starter-growth';
@@ -439,8 +446,17 @@ export interface StarterPlanOptions {
   readonly method?: StarterMethod;
   /** Largest single step, litres. Defaults to {@link DEFAULT_MAX_STEP_L}. */
   readonly maxStepL?: Litres;
-  /** Volume rounding, litres. Defaults to {@link STARTER_VOLUME_INCREMENT_L}. */
+  /**
+   * Volume rounding, litres. Defaults to {@link STARTER_VOLUME_INCREMENT_L}.
+   * Ignored for canned wort, which comes in whole cans.
+   */
   readonly incrementL?: Litres;
+  /**
+   * What the wort is made from. Defaults to `dme`. With `canned` the steps
+   * searched are whole cans of {@link CANNED_STARTER_LITRES_PER_CAN} each, and
+   * each step reports cans and water with no DME.
+   */
+  readonly wort?: StarterWort;
 }
 
 /**
@@ -473,8 +489,12 @@ export interface StarterPlan {
   readonly steps: readonly StarterStep[];
   /** Cells at the end of the plan, billion. Equals `availableCellsBillion` when no starter is built. */
   readonly finalCellsBillion: number;
-  /** Total dry malt extract across every step, grams. */
+  /** Total dry malt extract across every step, grams. `0` for canned wort. */
   readonly totalDmeGrams: number;
+  /** Total cans across every step. `0` for DME wort. */
+  readonly totalCans: number;
+  /** What the wort is made from. */
+  readonly wort: StarterWort;
   /**
    * When the plan is unreachable, how many times the yeast on hand would make
    * it reachable. `null` otherwise.
@@ -515,6 +535,7 @@ export function planStarter(
   options: StarterPlanOptions = {},
 ): StarterPlan {
   const method = options.method ?? 'stir-plate';
+  const wort = options.wort ?? 'dme';
   const maxStepL = options.maxStepL ?? DEFAULT_MAX_STEP_L;
   const incrementL = options.incrementL ?? STARTER_VOLUME_INCREMENT_L;
   const target = Math.max(0, targetCellsBillion);
@@ -530,6 +551,7 @@ export function planStarter(
     targetCellsBillion: target,
     availableCellsBillion: available,
     method,
+    wort,
   } as const;
 
   if (available >= target) {
@@ -540,6 +562,7 @@ export function planStarter(
       steps: [],
       finalCellsBillion: available,
       totalDmeGrams: 0,
+      totalCans: 0,
       suggestedPackMultiplier: null,
       notes: [
         ...notes,
@@ -550,17 +573,26 @@ export function planStarter(
     };
   }
 
-  const grid = volumeGrid(incrementL, maxStepL);
+  const grid = wort === 'canned' ? canGrid(maxStepL) : volumeGrid(incrementL, maxStepL);
   const solved = solve(target, available, grid, method);
 
   if (solved !== null) {
+    // The search runs on extract alone, which is the same per litre for both
+    // worts, so the chosen volumes are re-stated in the wort's own terms here.
+    let cells = available;
+    const steps = solved.map((found, index) => {
+      const step = starterStepGrowth(cells, found.volumeL, method, wort);
+      cells = step.finalCellsBillion;
+      return { ...step, step: index + 1 };
+    });
     return {
       ...base,
       needed: true,
       reachable: true,
-      steps: solved.map((step, index) => ({ ...step, step: index + 1 })),
+      steps,
       finalCellsBillion: solved[solved.length - 1]?.finalCellsBillion ?? available,
-      totalDmeGrams: solved.reduce((sum, step) => sum + step.dmeGrams, 0),
+      totalDmeGrams: steps.reduce((sum, step) => sum + step.dmeGrams, 0),
+      totalCans: steps.reduce((sum, step) => sum + step.cans, 0),
       suggestedPackMultiplier: null,
       notes:
         solved.length > 1
@@ -590,6 +622,7 @@ export function planStarter(
     steps: [],
     finalCellsBillion: available,
     totalDmeGrams: 0,
+    totalCans: 0,
     suggestedPackMultiplier: multiplier,
     notes: [
       ...notes,
@@ -609,6 +642,18 @@ function volumeGrid(incrementL: Litres, maxStepL: Litres): readonly Litres[] {
   const grid: Litres[] = [];
   for (let v = incrementL; v <= maxStepL + 1e-9; v += incrementL) {
     grid.push(Number(v.toFixed(4)));
+  }
+  return grid;
+}
+
+/**
+ * Every canned step volume the planner will consider: one can, two, and so on
+ * up to `maxStepL`.
+ */
+function canGrid(maxStepL: Litres): readonly Litres[] {
+  const grid: Litres[] = [];
+  for (let cans = 1; cans * CANNED_STARTER_LITRES_PER_CAN <= maxStepL + 1e-9; cans += 1) {
+    grid.push(cans * CANNED_STARTER_LITRES_PER_CAN);
   }
   return grid;
 }
@@ -681,6 +726,8 @@ export function starterPlanExplained(
       targetCellsBillion: round(plan.targetCellsBillion),
       availableCellsBillion: round(plan.availableCellsBillion),
       method: plan.method,
+      wort: plan.wort,
+      ...(plan.wort === 'canned' ? { cans: plan.totalCans } : {}),
       steps: plan.steps.length,
       ...(first
         ? {

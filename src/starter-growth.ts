@@ -28,7 +28,7 @@
  * more", so nothing downstream should be shown with more precision than that.
  */
 
-import type { Litres, SpecificGravity, StarterMethod } from './types';
+import type { Litres, SpecificGravity, StarterMethod, StarterWort } from './types';
 
 // ---------------------------------------------------------------------------
 // Starter wort
@@ -79,6 +79,61 @@ export const STARTER_GRAVITY: SpecificGravity = 1.037;
  */
 export function starterDmeGrams(volumeL: Litres): number {
   return volumeL * STARTER_DME_GRAMS_PER_LITRE;
+}
+
+/**
+ * One can of concentrated starter wort, **litres**: 16 US fl oz, 0.473 L.
+ *
+ * Omega Yeast's Propper Starter. Their instructions
+ * (<https://omegayeast.com/propper/propper-starter>, read 2026-12-10) are to
+ * pour one can into a sanitized flask and add 16 oz of water, "an equal amount
+ * of purified water", for "one liter of ready starter wort". The can is sold
+ * as 16 oz in the US and as 473 mL in the UK.
+ *
+ * Omega's page gives no gravity. MoreBeer's listing says one can and 16 oz of
+ * water make a litre at 1.040, and a hands-on review by Homebrew Finds measured
+ * 1.040 on two cans. We grow a litre of it exactly as a litre of our DME wort
+ * at 1.037: the two differ by under 10 % in extract, well inside the ±15 % Kai
+ * puts on the model, and a second growth curve for canned wort would be
+ * precision the model does not have.
+ *
+ * @category Yeast
+ * @group Constants and defaults
+ */
+export const CANNED_STARTER_CAN_L: Litres = 0.473;
+
+/**
+ * Water added to each can, **litres**: the same 16 oz as the can.
+ *
+ * @see CANNED_STARTER_CAN_L
+ * @category Yeast
+ * @group Constants and defaults
+ */
+export const CANNED_STARTER_WATER_PER_CAN_L: Litres = 0.473;
+
+/**
+ * Finished starter wort per can, **litres**: the can plus its water, 0.946 L.
+ *
+ * Omega rounds this to "one liter". We keep the sum so a stored step of two
+ * cans reads back as two cans.
+ *
+ * @category Yeast
+ * @group Constants and defaults
+ */
+export const CANNED_STARTER_LITRES_PER_CAN: Litres =
+  CANNED_STARTER_CAN_L + CANNED_STARTER_WATER_PER_CAN_L;
+
+/**
+ * Whole cans in a canned starter step of `volumeL` litres, at least one.
+ *
+ * A stored canned step is always a whole number of cans, so this only rounds
+ * away the decimals a stored volume was cut to.
+ *
+ * @category Yeast
+ * @group Calculations
+ */
+export function cannedStarterCans(volumeL: Litres): number {
+  return Math.max(1, Math.round(volumeL / CANNED_STARTER_LITRES_PER_CAN));
 }
 
 /**
@@ -279,7 +334,11 @@ export function starterGrowthRate(
 export interface StarterYield {
   /** Cells pitched into this step, billion. */
   readonly pitchedCellsBillion: number;
-  /** Dry malt extract, grams. */
+  /**
+   * Dry malt extract to weigh out, grams. `0` for a canned step, which has
+   * none: its extract is counted in {@link inoculationRate} and
+   * {@link growthRate} at the same grams per litre as DME wort.
+   */
   readonly dmeGrams: number;
   /** Starter volume at {@link STARTER_GRAVITY}, litres. */
   readonly volumeL: Litres;
@@ -293,6 +352,12 @@ export interface StarterYield {
   readonly finalCellsBillion: number;
   /** The agitation this step was grown with. */
   readonly method: StarterMethod;
+  /** What the wort is made from. */
+  readonly wort: StarterWort;
+  /** Cans of concentrated wort for a canned step, `0` for DME. */
+  readonly cans: number;
+  /** Water to add, litres: the whole volume for DME, the cans' share for canned. */
+  readonly waterL: Litres;
 }
 
 /**
@@ -330,5 +395,36 @@ export function starterGrowth(
     newCellsBillion,
     finalCellsBillion: cells + newCellsBillion,
     method,
+    wort: 'dme',
+    cans: 0,
+    waterL: starterVolumeL(dme),
+  };
+}
+
+/**
+ * Grow one step of `volumeL` litres of starter wort made from `wort`.
+ *
+ * Canned wort is grown as the same volume of DME wort (see
+ * {@link CANNED_STARTER_CAN_L} for why), and the step then says cans and water
+ * instead of grams of DME.
+ *
+ * @category Yeast
+ * @group Calculations
+ */
+export function starterStepGrowth(
+  initialCellsBillion: number,
+  volumeL: Litres,
+  method: StarterMethod = 'stir-plate',
+  wort: StarterWort = 'dme',
+): StarterYield {
+  const step = starterGrowth(initialCellsBillion, starterDmeGrams(Math.max(0, volumeL)), method);
+  if (wort === 'dme') return step;
+  const cans = cannedStarterCans(volumeL);
+  return {
+    ...step,
+    dmeGrams: 0,
+    wort,
+    cans,
+    waterL: cans * CANNED_STARTER_WATER_PER_CAN_L,
   };
 }

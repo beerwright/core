@@ -25,6 +25,8 @@ import { describe, expect, it } from 'vitest';
 import {
   ALE_PITCH_RATE,
   availableCells,
+  CANNED_STARTER_LITRES_PER_CAN,
+  CANNED_STARTER_WATER_PER_CAN_L,
   CELLS_PER_GRAM_DRY_BILLION,
   CELLS_PER_LIQUID_PACK_BILLION,
   DRY_SACHET_GRAMS,
@@ -40,11 +42,13 @@ import {
   starterDmeGrams,
   starterGrowth,
   starterGrowthRate,
+  starterStepGrowth,
   starterVolumeL,
   targetPitchCells,
   UNSTIRRED_GROWTH_PER_GRAM,
 } from './starter';
 import { sgToPlato } from './units/gravity';
+import { growStarter } from './yeast';
 
 /** Dates are offsets from a fixed "now", so the tests don't change over time. */
 const NOW = new Date('2026-05-30T00:00:00.000Z');
@@ -533,5 +537,48 @@ describe('planStarter', () => {
     const target = targetPitchCells(46, 1.07, LAGER_PITCH_RATE);
     expect(planStarter(target, 49.3).reachable).toBe(false);
     expect(planStarter(target, 49.3, { maxStepL: 8 }).reachable).toBe(true);
+  });
+});
+
+describe('canned starter wort', () => {
+  it('is one 16 oz can and the same again of water, 0.946 L', () => {
+    expect(CANNED_STARTER_LITRES_PER_CAN).toBeCloseTo(0.946, 6);
+    expect(CANNED_STARTER_WATER_PER_CAN_L).toBeCloseTo(0.473, 6);
+  });
+
+  it('grows exactly as the same volume of DME wort, but asks for cans and water', () => {
+    const canned = starterStepGrowth(50, 2 * CANNED_STARTER_LITRES_PER_CAN, 'stir-plate', 'canned');
+    const dme = starterGrowth(50, starterDmeGrams(2 * CANNED_STARTER_LITRES_PER_CAN));
+    expect(canned.finalCellsBillion).toBe(dme.finalCellsBillion);
+    expect(canned.cans).toBe(2);
+    expect(canned.dmeGrams).toBe(0);
+    expect(canned.waterL).toBeCloseTo(0.946, 6);
+    expect(dme.wort).toBe('dme');
+    expect(dme.cans).toBe(0);
+  });
+
+  it('plans in whole cans, with no DME', () => {
+    const plan = planStarter(300, 50, { wort: 'canned' });
+    expect(plan.reachable).toBe(true);
+    expect(plan.wort).toBe('canned');
+    expect(plan.totalDmeGrams).toBe(0);
+    expect(plan.totalCans).toBeGreaterThan(0);
+    for (const step of plan.steps) {
+      expect(Number.isInteger(step.cans)).toBe(true);
+      expect(step.volumeL).toBeCloseTo(step.cans * CANNED_STARTER_LITRES_PER_CAN, 6);
+      expect(step.dmeGrams).toBe(0);
+    }
+    expect(plan.finalCellsBillion).toBeGreaterThanOrEqual(300);
+  });
+
+  it('grows a saved canned starter through the same walk as the pitch check', () => {
+    const grown = growStarter(
+      'WLP830',
+      { stepVolumesL: [1.892], method: 'stir-plate', wort: 'canned' },
+      50,
+    );
+    const asDme = growStarter('WLP830', { stepVolumesL: [1.892], method: 'stir-plate' }, 50);
+    expect(grown.finalCellsBillion).toBe(asDme.finalCellsBillion);
+    expect(grown.steps[0]?.cans).toBe(2);
   });
 });

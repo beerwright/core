@@ -444,6 +444,18 @@ export type StarterMethod =
   | 'still';
 
 /**
+ * What a starter's wort is made from.
+ *
+ * - `dme`: dry malt extract weighed into water at 10 : 1, the default.
+ * - `canned`: cans of concentrated starter wort (Omega's Propper Starter),
+ *   each mixed with an equal volume of water.
+ *
+ * @category Yeast
+ * @group Inputs
+ */
+export type StarterWort = 'dme' | 'canned';
+
+/**
  * A starter the brewer plans to build for one culture before pitching it.
  *
  * This holds the inputs only, not the yield. `pitchPlan` runs the steps
@@ -464,6 +476,11 @@ export interface YeastStarter {
   readonly stepVolumesL: readonly number[];
   /** Agitation, which decides which of Braukaiser's growth bands applies. */
   readonly method: StarterMethod;
+  /**
+   * What the wort is made from. Absent means DME. For `canned` each step
+   * volume is a whole number of cans times `CANNED_STARTER_LITRES_PER_CAN`.
+   */
+  readonly wort?: StarterWort | undefined;
 }
 
 /**
@@ -1087,6 +1104,13 @@ export interface RecipeInput {
   readonly hops: readonly HopAddition[];
   /** Yeast. Multiple entries are allowed; the most attenuative dominates. */
   readonly yeasts?: readonly YeastSelection[];
+  /**
+   * The pitch rate the brewer chose for this recipe, **million cells per mL
+   * per °P**. Absent means the first yeast's type sets it (`defaultPitchRate`).
+   * The pitch check reads it, so a starter sized at a lower rate is judged at
+   * that rate.
+   */
+  readonly pitchRate?: number;
   /** Mash schedule. The first step's thickness overrides the equipment default. */
   readonly mashSteps?: readonly MashStep[];
   /** Fermentation schedule. The warmest step drives residual CO₂. */
